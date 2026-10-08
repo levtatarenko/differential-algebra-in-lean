@@ -1,1 +1,0 @@
-# differential-algebra-in-lean
