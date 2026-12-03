@@ -259,17 +259,17 @@ private theorem sl₂_not_solvable (C : Type*) [Field C] [CharZero C] :
     simpa [Matrix.SpecialLinearGroup.transvection_coe, hij] using he
   exact Group.IsPerfect.not_isSolvable _
 
-/-- Kovacic's four cases, relative to the upstream Picard–Vessiot and algebraic-group facts.
+/-- The upstream results used to pass from the group action to the four cases. -/
+structure GaloisHypotheses (P : PicardVessiotSystem (L := L) C r) : Prop where
+  fixed : ∀ a : L, (∀ σ : Gal, σ.val a = a) → a ∈ Set.range (algebraMap K L)
+  classification : InvariantSolutionLine (L := L) C r ∨
+    InvariantSolutionPair (L := L) C r ∨ Finite Gal ∨ Function.Surjective P.representation
+  kolchin : Function.Surjective P.representation → HasLiouvillianSolution r L →
+    Group.IsSolvable Gal
 
-`fixed` is fixed-field descent. `classification` is the §1.4 subgroup classification
-transported through the solution representation. `kolchin` uses that SL₂ is
-connected, so its solvable-identity-component criterion applies to the whole group. -/
+/-- Kovacic's four cases, relative to the stated Picard–Vessiot and algebraic-group facts. -/
 theorem four_cases [CharZero K] (P : PicardVessiotSystem (L := L) C r)
-    (fixed : ∀ a : L, (∀ σ : Gal, σ.val a = a) → a ∈ Set.range (algebraMap K L))
-    (classification : InvariantSolutionLine (L := L) C r ∨
-      InvariantSolutionPair (L := L) C r ∨ Finite Gal ∨ Function.Surjective P.representation)
-    (kolchin : Function.Surjective P.representation → HasLiouvillianSolution r L →
-      Group.IsSolvable Gal) :
+    (hG : GaloisHypotheses P) :
     ∃! i : Fin 4, FourCase r L i := by
   have hR : RationalLogDerivative r L → HasLiouvillianSolution r L := by
     rintro ⟨y, hy, a, ha⟩
@@ -295,8 +295,8 @@ theorem four_cases [CharZero K] (P : PicardVessiotSystem (L := L) C r)
     intro j hj
     fin_cases j <;> simp_all [FourCase]
   have hn : ¬ HasLiouvillianSolution r L := by
-    rcases classification with ⟨y, hy, hline⟩ | ⟨y, z, hy, hz, _, hpair⟩ | hf | hsl
-    · exact (hr ⟨y, hy, fixed _ fun σ ↦ by
+    rcases hG.classification with ⟨y, hy, hline⟩ | ⟨y, z, hy, hz, _, hpair⟩ | hf | hsl
+    · exact (hr ⟨y, hy, hG.fixed _ fun σ ↦ by
         obtain ⟨c, hc, h⟩ := hline σ
         exact logDeriv_of_preserved_line P σ hy.1 hc h⟩).elim
     · have hnot : logDeriv y ∉ Set.range (algebraMap K L) :=
@@ -309,13 +309,13 @@ theorem four_cases [CharZero K] (P : PicardVessiotSystem (L := L) C r)
             logDeriv_of_preserved_line P σ hz.1 hd h.2⟩
         · exact Or.inr ⟨logDeriv_of_preserved_line P σ hz.1 hc h.1,
             logDeriv_of_preserved_line P σ hy.1 hd h.2⟩
-      exact (hq ⟨y, hy, quadratic_of_pair Gal fixed hperm hnot⟩).elim
+      exact (hq ⟨y, hy, quadratic_of_pair Gal hG.fixed hperm hnot⟩).elim
     · letI : Finite Gal := hf
-      exact (ha fun y _ ↦ algebraic_of_finite Gal fixed y).elim
+      exact (ha fun y _ ↦ algebraic_of_finite Gal hG.fixed y).elim
     · intro hl
       letI : CharZero C := ⟨fun m n h ↦ CharZero.cast_injective (R := K) (by
         simpa only [map_natCast] using congrArg (algebraMap C K) h)⟩
-      have hsol := kolchin hsl hl
+      have hsol := hG.kolchin hsl hl
       exact sl₂_not_solvable C (@Group.isSolvable_of_surjective _ _ _ _ P.representation hsl hsol)
   refine ⟨3, hn, ?_⟩
   intro j hj
@@ -337,16 +337,74 @@ theorem four_cases_ratFunc {r : K}
     (_deriv_X : (RatFunc.X : K)′ = 1)
     (_nonconstant : r ∉ Set.range (algebraMap ℂ K))
     (P : PicardVessiotSystem (L := L) ℂ r)
-    (fixed : ∀ a : L,
-      (∀ σ : differentialGaloisGroup K L, σ.val a = a) → a ∈ Set.range (algebraMap K L))
-    (classification : InvariantSolutionLine (L := L) ℂ r ∨
-      InvariantSolutionPair (L := L) ℂ r ∨ Finite (differentialGaloisGroup K L) ∨
-        Function.Surjective P.representation)
-    (kolchin : Function.Surjective P.representation → HasLiouvillianSolution r L →
-      Group.IsSolvable (differentialGaloisGroup K L)) :
+    (hG : GaloisHypotheses P) :
     ∃! i : Fin 4, FourCase r L i :=
-  four_cases P fixed classification kolchin
+  four_cases P hG
 
 end Complex
+
+section Wronskian
+
+variable {K L : Type*} [Field K] [Field L] [Algebra K L] [Differential L]
+
+/-- The Wronskian of an ordered pair of elements of a differential field. -/
+def wronskian (y z : L) : L :=
+  y * z′ - y′ * z
+
+theorem wronskian_deriv (y z : L) :
+    (wronskian y z)′ = y * (z′)′ - (y′)′ * z := by
+  simp only [wronskian, map_sub, Derivation.leibniz, smul_eq_mul]
+  ring
+
+/-- The Wronskian of two solutions of the reduced equation is constant (Kovacic, §1.3). -/
+theorem wronskian_deriv_eq_zero {r : K} {y z : L}
+    (hy : IsSolution r y) (hz : IsSolution r z) :
+    (wronskian y z)′ = 0 := by
+  rw [wronskian_deriv, hy.2, hz.2]
+  ring
+
+/-- Reduction of order for the reduced equation \(y''=ry\) (Kovacic, §1.1). -/
+theorem solution_of_reduction_of_order {r : K} {y v : L}
+    (hy : IsSolution r y) (hv : v′ = (y ^ 2)⁻¹) :
+    IsSolution r (y * v) ∧ wronskian y (y * v) = 1 := by
+  have hW : wronskian y (y * v) = 1 := by
+    calc
+      wronskian y (y * v) = y ^ 2 * v′ := by
+        simp only [wronskian, Derivation.leibniz, smul_eq_mul]
+        ring
+      _ = 1 := by rw [hv, mul_inv_cancel₀ (pow_ne_zero _ hy.1)]
+  refine ⟨⟨?_, ?_⟩, hW⟩
+  · intro hz
+    simp [hz, wronskian] at hW
+  · have hd : (wronskian y (y * v))′ = 0 := by simp [hW]
+    rw [wronskian_deriv, hy.2] at hd
+    apply mul_left_cancel₀ hy.1
+    calc
+      y * (((y * v)′)′) = (algebraMap K L r * y) * (y * v) := sub_eq_zero.mp hd
+      _ = y * (algebraMap K L r * (y * v)) := by ring
+
+/-- With nonzero Wronskian, the two solution lines have different logarithmic derivatives. -/
+theorem logDeriv_ne_of_wronskian_ne_zero {y z : L} (hy : y ≠ 0) (hz : z ≠ 0)
+    (hW : wronskian y z ≠ 0) : logDeriv y ≠ logDeriv z := by
+  intro h
+  have hcross := (div_eq_div_iff hy hz).mp h
+  exact hW (sub_eq_zero.mpr (by simpa only [mul_comm] using hcross.symm))
+
+/-- A solution is a linear combination over the constants of a pair with nonzero Wronskian. -/
+theorem solution_eq_const_linear_combination {C : Type*} [Field C] [Algebra C L]
+    (constants : ∀ a : L, a′ = 0 → a ∈ Set.range (algebraMap C L))
+    {r : K} {y z u : L} (hy : IsSolution r y) (hz : IsSolution r z)
+    (hu : IsSolution r u) (hW : wronskian y z ≠ 0) :
+    ∃ c d : C, u = algebraMap C L c * y + algebraMap C L d * z := by
+  obtain ⟨a, ha⟩ := constants _ (wronskian_deriv_eq_zero hu hz)
+  obtain ⟨b, hb⟩ := constants _ (wronskian_deriv_eq_zero hy hu)
+  obtain ⟨w, hw⟩ := constants _ (wronskian_deriv_eq_zero hy hz)
+  refine ⟨a / w, b / w, ?_⟩
+  rw [map_div₀, map_div₀, ha, hb, hw]
+  field_simp [hW]
+  unfold wronskian
+  ring
+
+end Wronskian
 
 end AlgebraAiLean.Kovacic
