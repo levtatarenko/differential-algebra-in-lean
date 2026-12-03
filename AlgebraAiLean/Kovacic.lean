@@ -407,4 +407,248 @@ theorem solution_eq_const_linear_combination {C : Type*} [Field C] [Algebra C L]
 
 end Wronskian
 
+section GaloisRepresentation
+
+variable {C K L : Type*} [Field C] [Field K] [Field L]
+    [Algebra C K] [Algebra K L] [Algebra C L] [IsScalarTower C K L]
+    [Differential L]
+
+local notation "Gal" => differentialGaloisGroup K L
+
+private theorem galois_fixes_constant (σ : Gal) (c : C) :
+    σ.val (algebraMap C L c) = algebraMap C L c := by
+  rw [IsScalarTower.algebraMap_apply C K L]
+  exact σ.val.commutes _
+
+private theorem galois_isSolution (σ : Gal) {r : K} {y : L}
+    (hy : IsSolution r y) : IsSolution r (σ.val y) := by
+  refine ⟨fun h ↦ hy.1 (σ.val.injective (h.trans (map_zero _).symm)), ?_⟩
+  rw [← σ.property y, ← σ.property y′, hy.2, map_mul, σ.val.commutes]
+
+private theorem wronskian_galois (σ : Gal) (y z : L) :
+    wronskian (σ.val y) (σ.val z) = σ.val (wronskian y z) := by
+  simp only [wronskian, ← σ.property y, ← σ.property z, map_sub, map_mul]
+
+private theorem wronskian_linear_combinations {y z a b c d : L}
+    (ha : a′ = 0) (hb : b′ = 0) (hc : c′ = 0) (hd : d′ = 0) :
+    wronskian (a * y + b * z) (c * y + d * z) =
+      (a * d - b * c) * wronskian y z := by
+  simp only [wronskian, map_add, Derivation.leibniz, smul_eq_mul, ha, hb, hc, hd, mul_zero,
+    add_zero]
+  ring
+
+/-- In the fundamental pair, the matrix of any differential automorphism
+has determinant one (Kovacic, §1.3). -/
+theorem galois_action_det_eq_one
+    (constants : ∀ x : L, x′ = 0 ↔ x ∈ Set.range (algebraMap C L))
+    (σ : Gal) {r : K} {y z : L} (hy : IsSolution r y) (hz : IsSolution r z)
+    (hW : wronskian y z ≠ 0) (A : Matrix (Fin 2) (Fin 2) C)
+    (h₀ : σ.val y = algebraMap C L (A 0 0) * y + algebraMap C L (A 1 0) * z)
+    (h₁ : σ.val z = algebraMap C L (A 0 1) * y + algebraMap C L (A 1 1) * z) :
+    A.det = 1 := by
+  obtain ⟨w, hw⟩ := (constants _).mp (wronskian_deriv_eq_zero hy hz)
+  have hfixed : σ.val (wronskian y z) = wronskian y z := by
+    rw [← hw, galois_fixes_constant]
+  have hc (c : C) : (algebraMap C L c)′ = 0 := (constants _).mpr ⟨c, rfl⟩
+  have hmul := (wronskian_galois σ y z).trans hfixed
+  rw [h₀, h₁, wronskian_linear_combinations (hc _) (hc _) (hc _) (hc _)] at hmul
+  apply (algebraMap C L).injective
+  rw [Matrix.det_fin_two, mul_comm (A 0 1) (A 1 0), map_sub, map_mul, map_mul, map_one]
+  exact mul_right_cancel₀ hW (hmul.trans (one_mul _).symm)
+
+private theorem galois_action_coefficients_unique
+    (constants : ∀ x : L, x′ = 0 ↔ x ∈ Set.range (algebraMap C L))
+    {y z : L} (hW : wronskian y z ≠ 0) {a b c d : C}
+    (h : algebraMap C L a * y + algebraMap C L b * z =
+      algebraMap C L c * y + algebraMap C L d * z) : a = c ∧ b = d := by
+  have hc (t : C) : (algebraMap C L t)′ = 0 := (constants _).mpr ⟨t, rfl⟩
+  have hd := congrArg (fun t : L ↦ t′) h
+  simp only [map_add, Derivation.leibniz, smul_eq_mul, hc, mul_zero, add_zero] at hd
+  constructor <;> apply (algebraMap C L).injective <;> apply mul_right_cancel₀ hW
+  · calc
+      algebraMap C L a * wronskian y z =
+          (algebraMap C L a * y + algebraMap C L b * z) * z′ -
+          (algebraMap C L a * y′ + algebraMap C L b * z′) * z := by
+        unfold wronskian
+        ring
+      _ = _ := by
+        rw [h, hd]
+        unfold wronskian
+        ring
+  · calc
+      algebraMap C L b * wronskian y z =
+          y * (algebraMap C L a * y′ + algebraMap C L b * z′) -
+          y′ * (algebraMap C L a * y + algebraMap C L b * z) := by
+        unfold wronskian
+        ring
+      _ = _ := by
+        rw [h, hd]
+        unfold wronskian
+        ring
+
+variable {r : K} {y z : L}
+
+private theorem exists_galois_action_matrix
+    (constants : ∀ x : L, x′ = 0 ↔ x ∈ Set.range (algebraMap C L))
+    (hy : IsSolution r y) (hz : IsSolution r z) (hW : wronskian y z ≠ 0)
+    (σ : Gal) : ∃ A : Matrix.SpecialLinearGroup (Fin 2) C,
+      σ.val y = algebraMap C L (A 0 0) * y + algebraMap C L (A 1 0) * z ∧
+      σ.val z = algebraMap C L (A 0 1) * y + algebraMap C L (A 1 1) * z := by
+  obtain ⟨a, b, hab⟩ :=
+    solution_eq_const_linear_combination (fun _ ↦ (constants _).mp) hy hz
+      (galois_isSolution σ hy) hW
+  obtain ⟨c, d, hcd⟩ :=
+    solution_eq_const_linear_combination (fun _ ↦ (constants _).mp) hy hz
+      (galois_isSolution σ hz) hW
+  let A : Matrix (Fin 2) (Fin 2) C := !![a, c; b, d]
+  exact ⟨⟨A, galois_action_det_eq_one constants σ hy hz hW A hab hcd⟩, hab, hcd⟩
+
+private theorem sl₂_eq_of_columns {A B : Matrix.SpecialLinearGroup (Fin 2) C}
+    (h₀ : A 0 0 = B 0 0 ∧ A 1 0 = B 1 0)
+    (h₁ : A 0 1 = B 0 1 ∧ A 1 1 = B 1 1) : A = B := by
+  apply Subtype.ext
+  ext i j
+  fin_cases i <;> fin_cases j
+  exacts [h₀.1, h₁.1, h₀.2, h₁.2]
+
+set_option backward.isDefEq.respectTransparency false in
+/-- The monoid homomorphism obtained by taking the coefficients of the images of a
+fundamental pair of solutions (Kovacic, §1.3). -/
+noncomputable def galoisRepresentation
+    (constants : ∀ x : L, x′ = 0 ↔ x ∈ Set.range (algebraMap C L))
+    (hy : IsSolution r y) (hz : IsSolution r z) (hW : wronskian y z ≠ 0) :
+    Gal →* Matrix.SpecialLinearGroup (Fin 2) C where
+  toFun σ := (exists_galois_action_matrix constants hy hz hW σ).choose
+  map_one' := by
+    have h := (exists_galois_action_matrix constants hy hz hW (1 : Gal)).choose_spec
+    apply sl₂_eq_of_columns
+    · apply galois_action_coefficients_unique constants hW
+      simpa using h.1.symm
+    · apply galois_action_coefficients_unique constants hW
+      simpa using h.2.symm
+  map_mul' σ τ := by
+    let A := (exists_galois_action_matrix constants hy hz hW σ).choose
+    let B := (exists_galois_action_matrix constants hy hz hW τ).choose
+    have hAy : σ.val y = algebraMap C L (A 0 0) * y + algebraMap C L (A 1 0) * z :=
+      (exists_galois_action_matrix constants hy hz hW σ).choose_spec.1
+    have hAz : σ.val z = algebraMap C L (A 0 1) * y + algebraMap C L (A 1 1) * z :=
+      (exists_galois_action_matrix constants hy hz hW σ).choose_spec.2
+    have hB := (exists_galois_action_matrix constants hy hz hW τ).choose_spec
+    have hAB := (exists_galois_action_matrix constants hy hz hW (σ * τ)).choose_spec
+    have action (v : L) (j : Fin 2)
+        (hv : τ.val v = algebraMap C L (B 0 j) * y + algebraMap C L (B 1 j) * z) :
+        (σ * τ).val v =
+          algebraMap C L ((A * B) 0 j) * y + algebraMap C L ((A * B) 1 j) * z := by
+      change σ.val (τ.val v) = _
+      rw [hv, map_add, map_mul, map_mul, galois_fixes_constant, galois_fixes_constant, hAy, hAz]
+      change _ = algebraMap C L ((A.val * B.val) 0 j) * y +
+        algebraMap C L ((A.val * B.val) 1 j) * z
+      simp only [Matrix.mul_apply, Fin.sum_univ_two, map_add, map_mul]
+      ring
+    exact sl₂_eq_of_columns
+      (galois_action_coefficients_unique constants hW (hAB.1.symm.trans (action y 0 hB.1)))
+      (galois_action_coefficients_unique constants hW (hAB.2.symm.trans (action z 1 hB.2)))
+
+/-- On a field generated by the fundamental pair and its derivatives, the
+solution representation determines the differential automorphism. -/
+theorem galoisRepresentation_injective
+    (constants : ∀ x : L, x′ = 0 ↔ x ∈ Set.range (algebraMap C L))
+    (hy : IsSolution r y) (hz : IsSolution r z) (hW : wronskian y z ≠ 0)
+    (hgen : IntermediateField.adjoin K ({y, z, y′, z′} : Set L) = ⊤) :
+    Function.Injective (galoisRepresentation constants hy hz hW) := by
+  intro σ τ h
+  have hσ := (exists_galois_action_matrix constants hy hz hW σ).choose_spec
+  have hτ := (exists_galois_action_matrix constants hy hz hW τ).choose_spec
+  change (exists_galois_action_matrix constants hy hz hW σ).choose =
+    (exists_galois_action_matrix constants hy hz hW τ).choose at h
+  rw [h] at hσ
+  have hy₀ := hσ.1.trans hτ.1.symm
+  have hz₀ := hσ.2.trans hτ.2.symm
+  apply Subtype.ext
+  ext x
+  have hx : x ∈ IntermediateField.adjoin K ({y, z, y′, z′} : Set L) := by simp [hgen]
+  induction hx using IntermediateField.adjoin_induction with
+  | mem u hu =>
+    simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hu
+    rcases hu with rfl | rfl | rfl | rfl
+    · exact hy₀
+    · exact hz₀
+    · rw [σ.property, τ.property, hy₀]
+    · rw [σ.property, τ.property, hz₀]
+  | algebraMap a => simp
+  | add a b _ _ ha hb => simp only [map_add, ha, hb]
+  | inv a _ ha => simp only [map_inv₀, ha]
+  | mul a b _ _ ha hb => simp only [map_mul, ha, hb]
+
+/-- Build the system used in the four-case theorem from a fundamental pair.
+Spanning and the faithful determinant-one action follow from the pair. -/
+noncomputable def PicardVessiotSystem.ofFundamentalPair
+    (y z : L) (hy : IsSolution r y) (hz : IsSolution r z)
+    (hW : wronskian y z ≠ 0)
+    (hgen : IntermediateField.adjoin K ({y, z, y′, z′} : Set L) = ⊤)
+    (constants : ∀ x : L, x′ = 0 ↔ x ∈ Set.range (algebraMap C L)) :
+    PicardVessiotSystem (L := L) C r where
+  y₀ := y
+  y₁ := z
+  solution₀ := hy
+  solution₁ := hz
+  wronskian_ne_zero := hW
+  spans _ hu := solution_eq_const_linear_combination (fun _ ↦ (constants _).mp) hy hz hu hW
+  generates := hgen
+  constants := constants
+  representation := galoisRepresentation constants hy hz hW
+  faithful := galoisRepresentation_injective constants hy hz hW hgen
+  action₀ σ := (exists_galois_action_matrix constants hy hz hW σ).choose_spec.1
+  action₁ σ := (exists_galois_action_matrix constants hy hz hW σ).choose_spec.2
+
+end GaloisRepresentation
+
+section SubgroupClassification
+
+open Matrix
+
+variable {F : Type*} [Field F]
+
+/-- A matrix conjugating a nontrivial upper unipotent into an upper
+triangular matrix is upper triangular (Kovacic, §1.4). -/
+theorem upper_triangular_of_conj_unipotent
+    (A B : Matrix (Fin 2) (Fin 2) F) {t : F} (ht : t ≠ 0)
+    (hB : B 1 0 = 0) (h : A * !![1, t; 0, 1] = B * A) :
+    A 1 0 = 0 := by
+  by_contra hA
+  have h₀ := congrArg (fun M : Matrix (Fin 2) (Fin 2) F ↦ M 1 0) h
+  have h₁ := congrArg (fun M : Matrix (Fin 2) (Fin 2) F ↦ M 1 1) h
+  simp [Matrix.mul_apply, Fin.sum_univ_two, hB] at h₀ h₁
+  have hd : B 1 1 = 1 := mul_right_cancel₀ hA (by simpa using h₀.symm)
+  rw [hd, one_mul] at h₁
+  exact (mul_ne_zero hA ht) (add_right_cancel (h₁.trans (zero_add _).symm))
+
+/-- A matrix which conjugates a diagonal matrix with distinct eigenvalues
+to a diagonal matrix is diagonal or antidiagonal (Kovacic, §1.4). -/
+theorem diagonal_or_antidiagonal_of_conj_diagonal
+    (A : Matrix (Fin 2) (Fin 2) F) (hdet : A.det ≠ 0)
+    {a b c d : F} (hab : a ≠ b) (h : A * !![a, 0; 0, b] = !![c, 0; 0, d] * A) :
+    (A 0 1 = 0 ∧ A 1 0 = 0) ∨ (A 0 0 = 0 ∧ A 1 1 = 0) := by
+  have h₀₀ := congrArg (fun M : Matrix (Fin 2) (Fin 2) F ↦ M 0 0) h
+  have h₀₁ := congrArg (fun M : Matrix (Fin 2) (Fin 2) F ↦ M 0 1) h
+  have h₁₀ := congrArg (fun M : Matrix (Fin 2) (Fin 2) F ↦ M 1 0) h
+  have h₁₁ := congrArg (fun M : Matrix (Fin 2) (Fin 2) F ↦ M 1 1) h
+  simp [Matrix.mul_apply, Fin.sum_univ_two] at h₀₀ h₀₁ h₁₀ h₁₁
+  have row {u v e : F} (hu : u * a = e * u) (hv : v * b = e * v) :
+      u = 0 ∨ v = 0 := by
+    by_cases h₀ : u = 0
+    · exact Or.inl h₀
+    by_cases h₁ : v = 0
+    · exact Or.inr h₁
+    have ha : a = e := mul_left_cancel₀ h₀ (hu.trans (mul_comm _ _))
+    have hb : b = e := mul_left_cancel₀ h₁ (hv.trans (mul_comm _ _))
+    exact (hab (ha.trans hb.symm)).elim
+  rcases row h₀₀ h₀₁ with ha | hb <;> rcases row h₁₀ h₁₁ with hc | hd
+  · exact (hdet (by simp [Matrix.det_fin_two, ha, hc])).elim
+  · exact Or.inr ⟨ha, hd⟩
+  · exact Or.inl ⟨hb, hc⟩
+  · exact (hdet (by simp [Matrix.det_fin_two, hb, hd])).elim
+
+end SubgroupClassification
+
 end AlgebraAiLean.Kovacic
