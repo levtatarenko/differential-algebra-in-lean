@@ -57,12 +57,6 @@ def LiouvillianIn (K : Type u) [Field K] [Algebra K L] (a : L) : Prop :=
 
 variable [Differential K] [DifferentialAlgebra K L]
 
-private theorem derivClosed_bot : DerivClosed (⊥ : IntermediateField K L) := by
-  intro x hx
-  obtain ⟨a, rfl⟩ := IntermediateField.mem_bot.mp hx
-  rw [deriv_algebraMap]
-  exact IntermediateField.algebraMap_mem _ _
-
 private theorem derivClosed_adjoinOne {F : IntermediateField K L} (hF : DerivClosed F)
     {a : L} (ha : a′ ∈ adjoinOne F a) : DerivClosed (adjoinOne F a) := by
   intro x hx
@@ -98,16 +92,7 @@ variable [CharZero K]
 
 private theorem adjoinOne_bot (a : L) :
     adjoinOne (⊥ : IntermediateField K L) a = K⟮a⟯ := by
-  apply le_antisymm
-  · apply IntermediateField.adjoin_le_iff.mpr
-    rintro x (hx | hx)
-    · exact (bot_le : (⊥ : IntermediateField K L) ≤ K⟮a⟯) hx
-    · exact IntermediateField.subset_adjoin K _ hx
-  · apply IntermediateField.adjoin_le_iff.mpr
-    intro x hx
-    have : x = a := hx
-    subst x
-    exact mem_adjoinOne _ _
+  rw [adjoinOne, IntermediateField.adjoin_union, IntermediateField.adjoin_self, bot_sup_eq]
 
 private theorem algebraic_base_step {a : L} (ha : IsAlgebraic K a) :
     LiouvillianTower (K⟮a⟯ : IntermediateField K L) ∧ DerivClosed (K⟮a⟯) := by
@@ -128,15 +113,6 @@ private theorem algebraic_base_step {a : L} (ha : IsAlgebraic K a) :
 private theorem liouvillianIn_of_algebraic {a : L} (ha : IsAlgebraic K a) :
     LiouvillianIn K a :=
   ⟨K⟮a⟯, (algebraic_base_step ha).1, IntermediateField.subset_adjoin K _ rfl⟩
-
-private theorem liouvillianIn_of_logDeriv_mem {a : L} (ha : a ≠ 0)
-    (hlog : logDeriv a ∈ Set.range (algebraMap K L)) : LiouvillianIn K a := by
-  have h : logDeriv a ∈ (⊥ : IntermediateField K L) :=
-    IntermediateField.mem_bot.mpr hlog
-  exact ⟨adjoinOne ⊥ a,
-    LiouvillianTower.step LiouvillianTower.base (Or.inr (Or.inr ⟨ha, h⟩))
-      (derivClosed_exp derivClosed_bot ha h),
-    mem_adjoinOne _ _⟩
 
 private theorem liouvillianIn_of_logDeriv_algebraic {a : L} (ha : a ≠ 0)
     (hlog : IsAlgebraic K (logDeriv a)) : LiouvillianIn K a := by
@@ -272,18 +248,15 @@ private theorem logDeriv_of_preserved_line (P : PicardVessiotSystem (L := L) C r
   rw [galois_logDeriv, h, logDeriv_const_mul P hy hc]
 
 private theorem sl₂_not_solvable (C : Type*) [Field C] [CharZero C] :
-    ¬ IsSolvable (Matrix.SpecialLinearGroup (Fin 2) C) := by
+    ¬ Group.IsSolvable (Matrix.SpecialLinearGroup (Fin 2) C) := by
   haveI : Group.IsPerfect (Matrix.SpecialLinearGroup (Fin 2) C) :=
     ⟨Matrix.SL2.commutator_eq_top (a := 2) (by norm_num) (by norm_num)⟩
   let hij : (0 : Fin 2) ≠ 1 := by decide
-  let t := Matrix.SpecialLinearGroup.transvection hij (1 : C)
-  have ht : t ≠ 1 := by
-    intro heq
-    have hc : t ∈ Subgroup.center (Matrix.SpecialLinearGroup (Fin 2) C) := by
-      rw [heq]
-      exact (Subgroup.center _).one_mem
-    exact one_ne_zero ((Matrix.SpecialLinearGroup.transvection_mem_center_iff hij (1 : C)).mp hc)
-  letI : Nontrivial (Matrix.SpecialLinearGroup (Fin 2) C) := ⟨⟨t, 1, ht⟩⟩
+  have : Nontrivial (Matrix.SpecialLinearGroup (Fin 2) C) := by
+    refine ⟨Matrix.SpecialLinearGroup.transvection hij 1, 1, ?_⟩
+    intro h
+    have he := congrArg (fun m : Matrix.SpecialLinearGroup (Fin 2) C ↦ m.val 0 1) h
+    simpa [Matrix.SpecialLinearGroup.transvection_coe, hij] using he
   exact Group.IsPerfect.not_isSolvable _
 
 /-- Kovacic's four cases, relative to the upstream Picard–Vessiot and algebraic-group facts.
@@ -296,11 +269,12 @@ theorem four_cases [CharZero K] (P : PicardVessiotSystem (L := L) C r)
     (classification : InvariantSolutionLine (L := L) C r ∨
       InvariantSolutionPair (L := L) C r ∨ Finite Gal ∨ Function.Surjective P.representation)
     (kolchin : Function.Surjective P.representation → HasLiouvillianSolution r L →
-      IsSolvable Gal) :
+      Group.IsSolvable Gal) :
     ∃! i : Fin 4, FourCase r L i := by
   have hR : RationalLogDerivative r L → HasLiouvillianSolution r L := by
-    rintro ⟨y, hy, hlog⟩
-    exact hasLiouvillianSolution_of_mem hy (liouvillianIn_of_logDeriv_mem hy.1 hlog)
+    rintro ⟨y, hy, a, ha⟩
+    exact hasLiouvillianSolution_of_mem hy (liouvillianIn_of_logDeriv_algebraic hy.1
+      (ha ▸ isAlgebraic_algebraMap a))
   have hQ : QuadraticLogDerivative r L → HasLiouvillianSolution r L := by
     rintro ⟨y, hy, hlog⟩
     exact hasLiouvillianSolution_of_mem hy
@@ -369,7 +343,7 @@ theorem four_cases_ratFunc {r : K}
       InvariantSolutionPair (L := L) ℂ r ∨ Finite (differentialGaloisGroup K L) ∨
         Function.Surjective P.representation)
     (kolchin : Function.Surjective P.representation → HasLiouvillianSolution r L →
-      IsSolvable (differentialGaloisGroup K L)) :
+      Group.IsSolvable (differentialGaloisGroup K L)) :
     ∃! i : Fin 4, FourCase r L i :=
   four_cases P fixed classification kolchin
 

@@ -250,17 +250,14 @@ Computation \textbf{2} (1986), 3--43. Формулировка приведен�
 представление \verb|P.representation| из структуры \verb|PicardVessiotSystem|.
 
 
-\VerbatimInput[firstline=362,lastline=374,fontsize=\footnotesize,breaklines=true]{AlgebraAiLean/Kovacic.lean}
+\VerbatimInput[firstline=336,lastline=348,fontsize=\footnotesize,breaklines=true]{AlgebraAiLean/Kovacic.lean}
 
 \paragraph{Библиотечные результаты.}
-В доказательстве используются логарифмическая производная и
-продолжение дифференцирования на конечное расширение из mathlib.
-Конечная ветвь применяет \verb|Algebra.IsInvariant.isIntegral|.
-Для полей это также следует из \href{https://stacks.math.columbia.edu/tag/09I3}{леммы
-9.21.6 Stacks Project}. В \href{https://github.com/AxiomMath/Stacks/blob/main/StacksCore/FieldTheory/Galois/Basic.lean}{её
-формализации} с тегом 09I3 связана лемма mathlib
-\verb|IsGaloisGroup.fixedPoints|. Для последней ветви используется
-лемма mathlib о коммутанте \(\KovSL\).
+Из Mathlib берутся логарифмическая производная и продолжение
+дифференцирования на конечное расширение. В конечной ветви используется
+\path{Algebra.IsInvariant.isIntegral}. Для \(\KovSL\)
+\path{Matrix.SL2.commutator_eq_top} даёт равенство группы её коммутанту,
+а \path{Group.IsPerfect.not_isSolvable}~--- неразрешимость.
 
 \noindent\textbf{Вложения в PDF.}\quad
 \textattachfile[color=0 .2 .45,ucfilespec=Kovacic.lean]{AlgebraAiLean/Kovacic.lean}{\texttt{Kovacic.lean}}
