@@ -101,7 +101,7 @@ private theorem adjoinOne_bot (a : L) :
   apply le_antisymm
   · apply IntermediateField.adjoin_le_iff.mpr
     rintro x (hx | hx)
-    · exact bot_le hx
+    · exact (bot_le : (⊥ : IntermediateField K L) ≤ K⟮a⟯) hx
     · exact IntermediateField.subset_adjoin K _ hx
   · apply IntermediateField.adjoin_le_iff.mpr
     intro x hx
@@ -262,7 +262,7 @@ private theorem logDeriv_const_mul (P : PicardVessiotSystem (L := L) C r)
     {x : L} (hx : x ≠ 0) {c : C} (hc : c ≠ 0) :
     logDeriv (algebraMap C L c * x) = logDeriv x := by
   have hconst := (P.constants (algebraMap C L c)).mpr ⟨c, rfl⟩
-  rw [logDeriv_mul _ _ (map_ne_zero (algebraMap C L) hc) hx, logDeriv_eq_zero.mpr hconst,
+  rw [logDeriv_mul _ _ ((map_ne_zero (algebraMap C L)).2 hc) hx, (logDeriv_eq_zero _).mpr hconst,
     zero_add]
 
 private theorem logDeriv_of_preserved_line (P : PicardVessiotSystem (L := L) C r) (σ : Gal)
@@ -273,9 +273,8 @@ private theorem logDeriv_of_preserved_line (P : PicardVessiotSystem (L := L) C r
 
 private theorem sl₂_not_solvable (C : Type*) [Field C] [CharZero C] :
     ¬ IsSolvable (Matrix.SpecialLinearGroup (Fin 2) C) := by
-  open Matrix.SpecialLinearGroup in
   haveI : Group.IsPerfect (Matrix.SpecialLinearGroup (Fin 2) C) :=
-    ⟨SL2.commutator_eq_top (a := 2) (by norm_num) (by norm_num)⟩
+    ⟨Matrix.SL2.commutator_eq_top (a := 2) (by norm_num) (by norm_num)⟩
   let hij : (0 : Fin 2) ≠ 1 := by decide
   let t := Matrix.SpecialLinearGroup.transvection hij (1 : C)
   have ht : t ≠ 1 := by
@@ -283,7 +282,7 @@ private theorem sl₂_not_solvable (C : Type*) [Field C] [CharZero C] :
     have hc : t ∈ Subgroup.center (Matrix.SpecialLinearGroup (Fin 2) C) := by
       rw [heq]
       exact (Subgroup.center _).one_mem
-    exact one_ne_zero (Matrix.SpecialLinearGroup.transvection_mem_center_iff.mp hc)
+    exact one_ne_zero ((Matrix.SpecialLinearGroup.transvection_mem_center_iff hij (1 : C)).mp hc)
   letI : Nontrivial (Matrix.SpecialLinearGroup (Fin 2) C) := ⟨⟨t, 1, ht⟩⟩
   exact Group.IsPerfect.not_isSolvable _
 
@@ -340,7 +339,8 @@ theorem four_cases [CharZero K] (P : PicardVessiotSystem (L := L) C r)
     · letI : Finite Gal := hf
       exact (ha fun y _ ↦ algebraic_of_finite Gal fixed y).elim
     · intro hl
-      letI : CharZero C := charZero_of_injective_algebraMap (algebraMap C K).injective
+      letI : CharZero C := ⟨fun m n h ↦ CharZero.cast_injective (R := K) (by
+        simpa only [map_natCast] using congrArg (algebraMap C K) h)⟩
       letI : IsSolvable Gal := kolchin hsl hl
       exact sl₂_not_solvable C (Group.isSolvable_of_surjective P.representation hsl)
   refine ⟨3, hn, ?_⟩
