@@ -341,8 +341,8 @@ theorem four_cases [CharZero K] (P : PicardVessiotSystem (L := L) C r)
     · intro hl
       letI : CharZero C := ⟨fun m n h ↦ CharZero.cast_injective (R := K) (by
         simpa only [map_natCast] using congrArg (algebraMap C K) h)⟩
-      letI : IsSolvable Gal := kolchin hsl hl
-      exact sl₂_not_solvable C (Group.isSolvable_of_surjective P.representation hsl)
+      have hsol := kolchin hsl hl
+      exact sl₂_not_solvable C (@Group.isSolvable_of_surjective _ _ _ _ P.representation hsl hsol)
   refine ⟨3, hn, ?_⟩
   intro j hj
   fin_cases j <;> simp_all [FourCase]
